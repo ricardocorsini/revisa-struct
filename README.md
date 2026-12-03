@@ -10,7 +10,7 @@ Siga os [roteiros de revisão de uma prancha e de uma memória de cálculo](docs
 
 Abra um PDF, selecione uma ferramenta e marque a página. Registre comentários e respostas sucessivas no painel de apontamentos. Use **Verificar** para marcar o atendimento e **Reabrir** para retomar a pendência. Salve em `.revisa` para transportar o PDF original e continuar editando. Use **Exportar PDF comentado** para compartilhar as pranchas com marcações e o relatório de apontamentos anexo. **Exportar relatório avulso** gera somente o relatório, com os apontamentos e seus recortes. O PDF de origem é preservado.
 
-Ao reabrir um documento com alterações recuperáveis, escolha restaurar ou descartar o rascunho. Os checkpoints ficam no navegador ou no aplicativo, sem duplicar o PDF de origem. O texto que você está digitando no comentário e na chamada pode ser recuperado até o último checkpoint. Use **Adicionar resposta** para registrar a resposta e **Salvar revisão** para guardar uma cópia que possa ser reaberta e compartilhada.
+Ao reabrir um documento com alterações recuperáveis, escolha restaurar ou descartar o rascunho. Os checkpoints ficam no navegador ou no aplicativo, sem duplicar o PDF de origem. O texto em edição no comentário, na chamada e nos campos válidos de triagem pode ser recuperado até o último checkpoint. Use **Adicionar resposta** para registrar a resposta e **Salvar revisão** para guardar uma cópia que possa ser reaberta e compartilhada.
 
 Antes de exportar, escolha a devolutiva integral ou filtre por situação, páginas físicas ou apontamentos. A prévia informa quantos itens vão sair e permite incluir marcas livres. O PDF comentado filtrado inclui as folhas dos itens selecionados com seus rótulos de origem. O relatório avulso reúne os textos e recortes dos itens selecionados.
 
@@ -86,7 +86,7 @@ Para comentar texto, selecione o trecho no modo **Ler** e clique em **Comentar s
 
 Na ferramenta **Distância**, clique em **Calibrar folha** e arraste entre os extremos de uma cota conhecida. Informe a distância real, a unidade e, se desejar, a referência usada. Escolha a unidade e as casas decimais da medição e arraste o segmento na folha. A medição pode ser livre ou vinculada a um apontamento. Para ajustar o segmento, mova suas alças no modo **Selecionar**.
 
-Cada medição guarda a calibração usada na criação. Ao recalibrar, a nova escala vale para as próximas medições da folha. A devolutiva registra o valor, a unidade, a precisão e a origem da escala. Para reutilizar a aparência, guarde um estilo na biblioteca. Revisões com calibrações usam `REVISA07`.
+Cada medição guarda a calibração usada na criação. Ao recalibrar, a nova escala vale para as próximas medições da folha. A devolutiva registra o valor, a unidade, a precisão e a origem da escala. Para reutilizar a aparência, guarde um estilo na biblioteca. Revisões com calibrações usam `REVISA07`. Versões anteriores sem suporte a `REVISA07` não reabrem esses arquivos. Para compartilhar apenas para leitura nesses casos, exporte um PDF comentado e mantenha o `.revisa` como cópia editável.
 
 ## Desenvolvimento
 

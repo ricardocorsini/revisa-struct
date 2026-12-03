@@ -246,6 +246,7 @@ async function run(fn) {
   cancelPointer();
   references.cancelPicking();
   finishField();
+  customFields.finishValue();
   busy = true;
   document.body.classList.add("busy");
   document.querySelector("main").inert = true;
@@ -267,10 +268,10 @@ function pendingText() {
   return editingField && editingField.element.value !== editingField.record[editingField.key];
 }
 function scheduleDraft() {
-  if (history.dirty || pendingText()) {
-    drafts.schedule(() => reviewWithDraftText(review, editingField && {
+  if (history.dirty || pendingText() || customFields.pendingValue()) {
+    drafts.schedule(() => customFields.withDraftValue(reviewWithDraftText(review, editingField && {
       ...editingField, value: editingField.element.value,
-    }, reviewer.name));
+    }, reviewer.name)));
   } else drafts.clear();
 }
 function changed() {
@@ -296,6 +297,7 @@ const customFields = connectCustomFields({
     changed();
     list();
   },
+  draftChanged: scheduleDraft,
   filterChanged: list,
   message,
 });
@@ -1642,7 +1644,7 @@ function exportPdf(format) {
 $("export").onclick = () => exportPdf("annotated");
 $("export-report").onclick = () => exportPdf("report");
 window.addEventListener("beforeunload", (e) => {
-  if (history.dirty || pendingText() || hasUnsentReply()) {
+  if (history.dirty || pendingText() || customFields.pendingValue() || hasUnsentReply()) {
     e.preventDefault();
     e.returnValue = "";
   }

@@ -38,7 +38,7 @@ function fieldControl(field, title, blank, value) {
   return { label, input };
 }
 
-export function connectCustomFields({ readReview, commitDefinitions, commitValue, filterChanged, message }) {
+export function connectCustomFields({ readReview, commitDefinitions, commitValue, draftChanged, filterChanged, message }) {
   const $ = (id) => document.getElementById(id);
   const fields = () => readReview().customFields ?? noFields;
   const visibleFields = () => fields().filter(({ visible }) => visible);
@@ -51,6 +51,7 @@ export function connectCustomFields({ readReview, commitDefinitions, commitValue
   const filterControls = $("custom-field-filter-controls");
   let editingId, renderedFields;
   let filterInputs = new Map();
+  const editorInputs = new WeakMap();
 
   function syncFilters() {
     const definitions = fields();
@@ -105,6 +106,8 @@ export function connectCustomFields({ readReview, commitDefinitions, commitValue
     $("custom-field-editor").hidden = !finding || !definitions.length;
     $("custom-field-values").replaceChildren(...(finding ? definitions : noFields).map((field) => {
       const { label, input } = fieldControl(field, field.label, "Sem valor", finding.fieldValues?.[field.id] ?? "");
+      editorInputs.set(input, { field, finding });
+      input.oninput = draftChanged;
       input.onchange = () => {
         if (!input.reportValidity()) return;
         try {
@@ -118,6 +121,34 @@ export function connectCustomFields({ readReview, commitDefinitions, commitValue
       };
       return label;
     }));
+  }
+
+  function pendingValue() {
+    const input = document.activeElement;
+    const target = editorInputs.get(input);
+    if (!target || !input.validity.valid) return null;
+    const { finding, field } = target;
+    if (!readReview()?.findings.includes(finding) || !fields().includes(field)) return null;
+    try {
+      const change = changeFieldValue(finding, field, input.value);
+      return change ? { finding, field, input, change } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function withDraftValue(snapshot) {
+    const edit = pendingValue();
+    if (!edit) return snapshot;
+    return { ...snapshot, findings: snapshot.findings.map((finding) => finding.id === edit.finding.id
+      ? { ...finding, ...edit.change } : finding) };
+  }
+
+  function finishValue() {
+    const edit = pendingValue();
+    if (!edit) return;
+    commitValue(edit.finding, edit.change);
+    edit.input.value = edit.finding.fieldValues?.[edit.field.id] ?? "";
   }
 
   function openEditor(field) {
@@ -269,5 +300,5 @@ export function connectCustomFields({ readReview, commitDefinitions, commitValue
     applyDefinitions({ customFields, lastCustomFieldId });
   };
 
-  return { filters, renderEditor, renderFindings, resetFilters };
+  return { filters, renderEditor, renderFindings, resetFilters, pendingValue, withDraftValue, finishValue };
 }

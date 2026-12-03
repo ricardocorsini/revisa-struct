@@ -142,3 +142,34 @@ test("cria um campo seletor e mostra somente as opções configuradas", async ({
   await expect(options).toHaveText(["Sem valor", "Alta", "Normal"]);
   await expect(page.getByRole("table").locator("tbody tr").first()).toContainText("Alta");
 });
+
+test("recupera um campo de triagem ainda em edição sem tornar o rascunho um arquivo salvo", async ({ page, context }) => {
+  const { saved } = await legacyReview();
+  const file = { name: "triagem.revisa", mimeType: "application/octet-stream" };
+  await page.goto("/");
+  await open(page, { ...file, buffer: saved });
+  await button(page, "Configurar campos").click();
+  const settings = page.getByRole("dialog", { name: "Campos e colunas de triagem" });
+  await settings.getByRole("button", { name: "Usar exemplo de triagem" }).click();
+  await settings.getByRole("button", { name: "Concluir" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), field(page, "save").click()]);
+  const initial = { ...file, buffer: await readFile(await download.path()) };
+  await expect(field(page, "message")).toContainText("Revisão salva");
+  await expect(field(page, "draft-status")).toBeHidden();
+  await field(page, "list").locator("[data-finding-id='1']").click();
+  const owner = field(page, "custom-field-editor").getByLabel("Responsável", { exact: true });
+  await owner.fill("Lia Revisora");
+  await expect(owner).toBeFocused();
+  await expect(field(page, "draft-status")).toContainText("Rascunho local atualizado");
+  expect(unpack(initial.buffer).review.findings[0].fieldValues).toBeUndefined();
+  await page.close({ runBeforeUnload: false });
+
+  const resumed = await context.newPage();
+  await resumed.goto("/");
+  await field(resumed, "file").setInputFiles(initial);
+  await button(resumed, "Restaurar").click();
+  await expect(resumed.locator("main")).toHaveJSProperty("inert", false);
+  await field(resumed, "list").locator("[data-finding-id='1']").click();
+  await expect(field(resumed, "custom-field-editor").getByLabel("Responsável", { exact: true })).toHaveValue("Lia Revisora");
+  await expect(field(resumed, "name")).toContainText("•");
+});
