@@ -121,6 +121,20 @@
             <textarea id="callout-text" rows="2" maxlength="250"></textarea>
           </label>
         </div>
+        <div class="toolbar measurement-options" id="measurement-options" role="group" aria-label="Medição de distância" hidden>
+          <button type="button" id="calibrate-page" aria-pressed="false">Calibrar folha</button>
+          <label>Unidade da medição
+            <select id="measurement-unit"><option>mm</option><option selected>cm</option><option>m</option></select>
+          </label>
+          <label>Casas decimais
+            <select id="measurement-precision">
+              <option>0</option><option>1</option><option selected>2</option><option>3</option>
+              <option>4</option><option>5</option><option>6</option>
+            </select>
+          </label>
+          <span id="measurement-status" role="status"></span>
+          <span id="measurement-preview" aria-live="off"></span>
+        </div>
         <div class="toolbar" id="placement-options" hidden>
           <span id="placement-name"></span>
           <button id="cancel-placement">Cancelar colocação</button>
@@ -209,7 +223,10 @@
             <p class="render-status" id="comparison-render-status" role="status" hidden></p>
           </section>
           <aside id="finding-panel" aria-labelledby="findings-title">
-            <h2 id="findings-title">Apontamentos</h2>
+            <div class="findings-heading">
+              <h2 id="findings-title">Apontamentos</h2>
+              <button id="configure-custom-fields" type="button" aria-haspopup="dialog">Configurar campos</button>
+            </div>
             <div class="finding-filters">
               <label class="finding-search">
                 Buscar apontamentos
@@ -232,9 +249,14 @@
                 <select id="finding-sort">
                   <option value="id">Número</option>
                   <option value="page">Página</option>
+                  <optgroup id="custom-field-sort" label="Campos personalizados" hidden></optgroup>
                 </select>
               </label>
             </div>
+            <details id="custom-field-filters" hidden>
+              <summary id="custom-field-filter-summary">Filtrar pelos campos</summary>
+              <div id="custom-field-filter-controls" class="finding-filters"></div>
+            </details>
             <div class="finding-results">
               <span id="finding-count" role="status"></span>
               <button id="clear-finding-filters" type="button" disabled>Limpar filtros</button>
@@ -245,6 +267,10 @@
               <label>Autor original<input id="author" placeholder="Autor não informado" readonly /></label>
               <p class="attribution" id="finding-created"></p>
               <label>Comentário<textarea id="comment" rows="3"></textarea></label>
+              <fieldset id="custom-field-editor" hidden>
+                <legend>Campos personalizados</legend>
+                <div id="custom-field-values"></div>
+              </fieldset>
               <section id="finding-conversation" aria-labelledby="conversation-title">
                 <h4 id="conversation-title">Conversa e situação</h4>
                 <p>Situação <strong id="status" tabindex="-1"></strong></p>
@@ -352,6 +378,34 @@
         </div>
       </section>
     </main>
+    <dialog id="custom-fields-dialog" aria-labelledby="custom-fields-title">
+      <h2 id="custom-fields-title">Campos e colunas de triagem</h2>
+      <ul id="custom-field-definitions" aria-label="Campos configurados"></ul>
+      <div class="finding-mark-actions">
+        <button id="new-custom-field" type="button">Novo campo</button>
+        <button id="example-custom-fields" type="button">Usar exemplo de triagem</button>
+      </div>
+      <form id="custom-field-form" hidden>
+        <h3 id="custom-field-form-title">Novo campo</h3>
+        <label>Nome do campo<input id="custom-field-label" required maxlength="80" /></label>
+        <label>Tipo do campo
+          <select id="custom-field-type">
+            <option value="text">Texto</option>
+            <option value="choice">Seleção de opções</option>
+            <option value="date">Data</option>
+          </select>
+        </label>
+        <label id="custom-field-options-label" hidden>Opções, uma por linha
+          <textarea id="custom-field-options" rows="3"></textarea>
+        </label>
+        <p id="custom-field-error" role="alert" hidden></p>
+        <div class="finding-mark-actions">
+          <button type="submit" class="primary">Salvar campo</button>
+          <button id="cancel-custom-field" type="button">Cancelar edição</button>
+        </div>
+      </form>
+      <button id="close-custom-fields" type="button">Concluir</button>
+    </dialog>
     <dialog id="reviewer-dialog" aria-labelledby="reviewer-title" aria-describedby="reviewer-help">
       <form id="reviewer-settings">
         <h2 id="reviewer-title">Identidade do revisor</h2>
@@ -360,6 +414,23 @@
         <div class="finding-mark-actions">
           <button type="submit" class="primary">Salvar nome</button>
           <button type="button" id="reviewer-cancel">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="calibration-dialog" aria-labelledby="calibration-title" aria-describedby="calibration-page">
+      <form id="calibration-form">
+        <h2 id="calibration-title">Calibrar escala da folha</h2>
+        <p id="calibration-page"></p>
+        <label>Distância real <input id="calibration-distance" type="number" inputmode="decimal" step="any" required autofocus /></label>
+        <label>Unidade da cota
+          <select id="calibration-unit"><option>mm</option><option>cm</option><option selected>m</option></select>
+        </label>
+        <label>Origem da cota <input id="calibration-origin" type="text" maxlength="120" /></label>
+        <p id="calibration-preview" role="status" hidden></p>
+        <p id="calibration-error" role="alert" hidden></p>
+        <div class="finding-mark-actions">
+          <button id="calibration-save" class="primary" type="submit">Salvar calibração</button>
+          <button id="calibration-cancel" type="button">Cancelar</button>
         </div>
       </form>
     </dialog>

@@ -1,6 +1,7 @@
 import { ref } from "./review.js";
 import { referenceLocation } from "./finding-references.js";
 import { findingConversation } from "./finding-conversation.js";
+import { compareFieldValues, matchesFieldFilters } from "./custom-fields.js";
 
 const authorName = ({ author }) => author.trim();
 const authorOrder = new Intl.Collator("pt-BR");
@@ -12,7 +13,9 @@ export function findingAuthors(findings) {
 }
 
 export function filterFindings(
-  findings, marks, { query = "", author = null, page = null, status = null, sort = "id" },
+  findings, marks, {
+    query = "", author = null, page = null, status = null, sort = "id", customFilters = [], customSort = null,
+  },
 ) {
   const terms = fold(query).trim().split(/\s+/).filter(Boolean).map((term) => {
     const reference = /^r-?(\d+)$/.exec(term);
@@ -36,6 +39,7 @@ export function filterFindings(
         !references.some((reference) => reference.page === page)) return false;
     if (author !== null && authorName(finding) !== author) return false;
     if (status !== null && finding.status !== status) return false;
+    if (!matchesFieldFilters(finding, customFilters)) return false;
     if (!terms.length) return true;
     const text = fold([
       ref(finding.id), finding.author, finding.comment,
@@ -48,6 +52,7 @@ export function filterFindings(
     );
   });
   return matching.sort((a, b) => {
+    if (customSort) return compareFieldValues(a, b, customSort) || a.id - b.id;
     const pageDifference = sort === "page" && page === null ? a.page - b.page : 0;
     return pageDifference || a.id - b.id;
   });

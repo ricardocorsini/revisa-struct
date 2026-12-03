@@ -5,6 +5,7 @@ import {
   validCalloutBox,
   validStyle,
 } from "./review.js";
+import { measurementKind } from "./measurement.js";
 
 const format = "revisastruct-kit";
 const version = 1;
@@ -24,6 +25,8 @@ function copyStyle(style) {
 }
 
 function normalizeMark(mark) {
+  if (mark?.kind === measurementKind)
+    throw Error("Marcas de distância precisam da escala da folha e não podem entrar em um modelo.");
   if (
     !kinds.includes(mark?.kind) ||
     !Array.isArray(mark.offsets) ||

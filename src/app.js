@@ -23,6 +23,7 @@ import { linkedViewportPose, linkedViewportScale } from "./linked-viewports.js";
 import { identifyComparedPdf } from "./comparison-evidence.js";
 import { connectComparisonEvidence } from "./comparison-evidence-panel.js";
 import { filterFindings, findingAuthors, findingLocation, primaryFindingLocation } from "./finding-list.js";
+import { connectCustomFields } from "./custom-fields-panel.js";
 import { connectReferencePanel } from "./reference-panel.js";
 import {
   adjustedPoints,
@@ -49,6 +50,10 @@ import { connectReviewerProfile } from "./reviewer-profile.js";
 import { appendFindingReply, changeFindingStatus, findingConversation } from "./finding-conversation.js";
 import { toolShortcut } from "./keyboard-tools.js";
 import { connectWorkspaceLayout } from "./workspace-layout.js";
+import {
+  describeCalibration, describeMeasurement, formatMeasurement, formatScale, measureDistance, measurementKind,
+  nextCalibration, pageDistance,
+} from "./measurement.js";
 const pdfModule = "/vendor/pdfjs/pdf.min.mjs";
 const pdfjs = await import(/* @vite-ignore */ pdfModule);
 pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
@@ -151,6 +156,7 @@ let width = 0,
   appliedZoom = 1,
   pendingZoom,
   zoomFrame;
+let measurementSheet, pickingCalibration = false, pickedCalibration;
 const viewerScroll = $("scroll");
 const layout = connectWorkspaceLayout({
   body: document.body, split: $("workspace-panes"), switcher: $("workspace-views"),
@@ -240,6 +246,7 @@ async function run(fn) {
   cancelPointer();
   references.cancelPicking();
   finishField();
+  customFields.finishValue();
   busy = true;
   document.body.classList.add("busy");
   document.querySelector("main").inert = true;
@@ -261,10 +268,10 @@ function pendingText() {
   return editingField && editingField.element.value !== editingField.record[editingField.key];
 }
 function scheduleDraft() {
-  if (history.dirty || pendingText()) {
-    drafts.schedule(() => reviewWithDraftText(review, editingField && {
+  if (history.dirty || pendingText() || customFields.pendingValue()) {
+    drafts.schedule(() => customFields.withDraftValue(reviewWithDraftText(review, editingField && {
       ...editingField, value: editingField.element.value,
-    }, reviewer.name));
+    }, reviewer.name)));
   } else drafts.clear();
 }
 function changed() {
@@ -274,6 +281,26 @@ function changed() {
 function remember(state = snapshotReview(review)) {
   history.record(state);
 }
+const customFields = connectCustomFields({
+  readReview: () => review,
+  commitDefinitions(change) {
+    finishField();
+    remember();
+    Object.assign(review, change);
+    changed();
+    selectFinding(review.findings.find(({ id }) => id === selected), selectedMark() ?? undefined);
+  },
+  commitValue(finding, change) {
+    finishField();
+    remember();
+    Object.assign(finding, change);
+    changed();
+    list();
+  },
+  draftChanged: scheduleDraft,
+  filterChanged: list,
+  message,
+});
 function primaryMark(finding) {
   return review.marks.find(
     (mark) => mark.findingId === finding.id && mark.page === finding.page,
@@ -389,6 +416,7 @@ function selectFinding(finding, mark = finding && primaryMark(finding)) {
     $("send-reply").disabled = !$("reply").value.trim();
     refreshFindingConversation(finding);
   } else updateVerification(null);
+  customFields.renderEditor(finding);
   refreshFindingMarks();
   references.setFinding(finding);
   list();
@@ -403,12 +431,14 @@ function readFindingFilters() {
     page: page.value ? page.valueAsNumber : null,
     status: status === "Todas" ? null : status,
     sort: $("finding-sort").value,
+    ...customFields.filters(),
   };
 }
 
-function resetFindingFilters() {
+function resetFindingFilters(reload = false) {
   for (const id of ["finding-search", "finding-page", "finding-author"]) $(id).value = "";
   $("filter").value = "Todas";
+  customFields.resetFilters(reload);
 }
 
 function refreshFindingAuthors() {
@@ -461,6 +491,7 @@ function applyFindingFocus() {
 
 function list() {
   const focused = document.activeElement?.closest("#list [data-finding-id]")?.dataset.findingId;
+  const columnOffset = $("list").querySelector(".custom-column-scroll")?.scrollLeft ?? 0;
   refreshFindingAuthors();
   const filters = readFindingFilters();
   const findings = filterFindings(review.findings, review.marks, filters);
@@ -468,7 +499,8 @@ function list() {
   const noun = total === 1 ? "apontamento" : "apontamentos";
   $("finding-count").textContent = findings.length + " de " + total + " " + noun;
   $("clear-finding-filters").disabled = !(
-    filters.query || filters.author !== null || filters.page !== null || filters.status !== null
+    filters.query || filters.author !== null || filters.page !== null || filters.status !== null ||
+    filters.customFilters.length
   );
   $("list").replaceChildren();
   $("undo").disabled = !history.canUndo;
@@ -480,7 +512,7 @@ function list() {
       : "Nenhum apontamento nesta revisão.";
     $("list").append(p);
   }
-  for (const finding of findings) {
+  customFields.renderFindings($("list"), findings, (finding) => {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.findingId = String(finding.id);
@@ -500,8 +532,10 @@ function list() {
         $("comment").focus();
       }
     };
-    $("list").append(b);
-  }
+    return b;
+  });
+  const columns = $("list").querySelector(".custom-column-scroll");
+  if (columns) columns.scrollLeft = columnOffset;
   if (focused !== undefined)
     ($("list").querySelector(`[data-finding-id="${focused}"]`) ?? $("finding-search")).focus({ preventScroll: true });
 }
@@ -546,8 +580,11 @@ async function show(n) {
   outlineRequest++;
   const source = doc;
   ready = false;
+  deferredMeasurementResize = false;
   updateTextAction();
   cancelPointer();
+  pickingCalibration = false;
+  updateMeasurementControls();
   placementPreview = null;
   renderedText = null;
   $("find-overlay").replaceChildren();
@@ -601,6 +638,7 @@ async function show(n) {
 
     width = css.width;
     height = css.height;
+    measurementSheet = { width: base.width, height: base.height };
     const old = $("pageCanvas");
     canvas.id = "pageCanvas";
     old.replaceWith(canvas);
@@ -616,6 +654,7 @@ async function show(n) {
     marks.height = canvas.height;
     refreshMarks();
     ready = true;
+    updateMeasurementControls();
     displayedPage = number;
     appliedZoom = zoom;
     if (requestedZoom && requestedZoom === pendingZoom) {
@@ -637,6 +676,8 @@ async function show(n) {
 }
 function reviewPageError(data, pages) {
   const outsidePdf = ({ page }) => page > pages;
+  if (data.measurementCalibrations?.some(outsidePdf))
+    return "A revisão contém calibração para uma página que não existe no PDF.";
   if (data.findings.some(({ references }) => references?.some(outsidePdf)))
     return "A revisão contém uma referência para uma página que não existe no PDF.";
   if (data.findings.some(outsidePdf) || data.marks.some(outsidePdf))
@@ -733,7 +774,7 @@ async function load(input) {
   replyDrafts.clear();
   findingFocus = null;
   cancelPointer();
-  resetFindingFilters();
+  resetFindingFilters(true);
   $("finding-page").max = doc.numPages;
   $("mark-target").value = "new";
   setTool("Ler");
@@ -770,7 +811,20 @@ $("zoom").onchange = () => {
   pendingZoom = anchor ? { page: pageNo, anchor } : null;
   show(pageNo);
 };
-let resizeTimer, lastScrollWidth, lastScrollHeight;
+let resizeTimer, lastScrollWidth, lastScrollHeight, deferredMeasurementResize = false;
+function measurementGestureActive() {
+  return pickingCalibration || drawing?.kind === measurementKind || editingMark?.original.kind === measurementKind;
+}
+
+function scheduleFitResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (!["fit", "whole"].includes($("zoom").value)) return;
+    if (measurementGestureActive()) deferredMeasurementResize = true;
+    else show(pageNo);
+  }, 120);
+}
+
 new ResizeObserver(() => {
   const { clientWidth, clientHeight } = viewerScroll;
   const widthChanged = clientWidth !== lastScrollWidth;
@@ -779,15 +833,15 @@ new ResizeObserver(() => {
   lastScrollHeight = clientHeight;
   const mode = $("zoom").value;
   if (linkEnabled()) {
-    if (widthChanged || heightChanged) scheduleLinkedResize();
+    if (widthChanged || heightChanged) {
+      if (measurementGestureActive()) deferredMeasurementResize = true;
+      else scheduleLinkedResize();
+    }
     return;
   }
   if (!doc || !((mode === "fit" && widthChanged) ||
       (mode === "whole" && (widthChanged || heightChanged)))) return;
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    if (["fit", "whole"].includes($("zoom").value)) show(pageNo);
-  }, 120);
+  scheduleFitResize();
 }).observe(viewerScroll);
 function mode() {
   const kind = $("tool").value;
@@ -801,7 +855,115 @@ function mode() {
   marksLayer.style.pointerEvents = canDraw || selecting || placement ? "auto" : "none";
   marksLayer.style.cursor = selecting ? "default" : "crosshair";
   updateTextAction();
+  updateMeasurementControls();
 }
+
+function currentCalibration() {
+  return review?.measurementCalibrations?.findLast(({ page }) => page === pageNo);
+}
+
+function calibrationFor(mark) {
+  return review.measurementCalibrations?.find(({ id }) => id === mark.measurement.calibrationId);
+}
+
+function updateMeasurementControls() {
+  if (deferredMeasurementResize && !measurementGestureActive()) {
+    deferredMeasurementResize = false;
+    if (linkEnabled()) scheduleLinkedResize();
+    else scheduleFitResize();
+  }
+  const active = $("tool").value === measurementKind;
+  $("measurement-options").hidden = !active;
+  if (!active) return;
+  const calibration = currentCalibration();
+  const button = $("calibrate-page");
+  button.disabled = !ready;
+  button.setAttribute("aria-pressed", String(pickingCalibration));
+  button.textContent = pickingCalibration ? "Cancelar seleção da cota" : calibration ? "Recalibrar folha" : "Calibrar folha";
+  $("measurement-status").textContent = pickingCalibration ? "Arraste entre as extremidades de uma cota conhecida."
+    : calibration ? describeCalibration(calibration) + ". Arraste para medir."
+    : "Escala indefinida. Calibre a folha antes de medir.";
+}
+
+function showMeasurementPreview(measurement) {
+  $("measurement-preview").textContent = measurement ? formatMeasurement(measurement) : "";
+}
+
+$("calibrate-page").onclick = () => {
+  if (!ready) return;
+  cancelPointer();
+  references.cancelPicking();
+  pickingCalibration = !pickingCalibration;
+  updateMeasurementControls();
+  if (pickingCalibration) viewerScroll.focus({ preventScroll: true });
+};
+
+const calibrationDialog = $("calibration-dialog");
+const calibrationForm = $("calibration-form");
+function openCalibration(points) {
+  if (pageDistance(points, measurementSheet) <= .01) {
+    message("Arraste entre dois pontos distintos da cota.");
+    refreshMarks();
+    return;
+  }
+  pickedCalibration = { page: pageNo, points, size: measurementSheet };
+  calibrationForm.reset();
+  $("calibration-preview").hidden = true;
+  $("calibration-error").hidden = true;
+  $("calibration-page").textContent = "Página " + pageNo +
+    " · informe a distância real entre os dois pontos. As medições já registradas continuam com a escala usada na criação.";
+  calibrationDialog.showModal();
+}
+
+function readCalibration(calibrations) {
+  return nextCalibration(calibrations, {
+    ...pickedCalibration,
+    distance: $("calibration-distance").valueAsNumber,
+    unit: $("calibration-unit").value,
+    origin: $("calibration-origin").value,
+  });
+}
+
+calibrationForm.oninput = () => {
+  if (!pickedCalibration) return;
+  const preview = $("calibration-preview");
+  $("calibration-error").hidden = true;
+  try {
+    preview.textContent = "Escala " + formatScale(readCalibration(review.measurementCalibrations ?? []));
+    preview.hidden = false;
+  } catch {
+    preview.hidden = true;
+  }
+};
+
+calibrationForm.onsubmit = (event) => {
+  event.preventDefault();
+  if (!pickedCalibration) return;
+  const calibrations = review.measurementCalibrations ?? [];
+  let calibration;
+  try {
+    calibration = readCalibration(calibrations);
+  } catch (error) {
+    $("calibration-error").textContent = error.message;
+    $("calibration-error").hidden = false;
+    return;
+  }
+  finishField();
+  remember();
+  review.measurementCalibrations = [...calibrations, calibration];
+  changed();
+  calibrationDialog.close();
+  message("Página " + calibration.page + " calibrada · " + describeCalibration(calibration) + ".");
+};
+$("calibration-cancel").onclick = () => calibrationDialog.close();
+calibrationDialog.onclose = () => {
+  pickedCalibration = null;
+  pickingCalibration = false;
+  updateMeasurementControls();
+  refreshMarks();
+  $("calibrate-page").focus({ preventScroll: true });
+};
+
 function usesStrokeWidth(kind) {
   return kind !== "Destaque" && kind !== "Nota";
 }
@@ -819,6 +981,7 @@ function readStyleInputs(prefix, preservedWidth) {
 }
 function setTool(kind, style = nextMarkStyles.get(kind) ?? defaultStyle(kind)) {
   cancelPointer();
+  pickingCalibration = false;
   references.cancelPicking();
   placement = placementPreview = null;
   $("tool").value = kind;
@@ -849,7 +1012,7 @@ for (const id of ["mark-color", "mark-width", "mark-opacity"]) {
 function modelSource() {
   if (!ready) return null;
   const marks = currentMarks();
-  return marks.length && marks.every(({ textAnchor }) => !textAnchor)
+  return marks.length && marks.every(({ textAnchor, measurement }) => !textAnchor && !measurement)
     ? { marks, size: { width, height } }
     : null;
 }
@@ -972,10 +1135,12 @@ function applyGroupChange(state, markId, findingId, notice) {
   message(notice);
 }
 
-function describeFinding({ id, author, status, comment, reply }) {
+function describeFinding({ id, author, status, comment, reply, fieldValues }) {
+  const values = (review.customFields ?? []).flatMap((field) => fieldValues?.[field.id]
+    ? ["\n" + field.label + " · " + fieldValues[field.id]] : []);
   return ref(id) + " · " + status + (author ? " · " + author : "") +
     (comment ? "\nComentário: " + comment : "") +
-    (reply ? "\nResposta: " + reply : "");
+    (reply ? "\nResposta: " + reply : "") + values.join("");
 }
 
 $("group-target").onchange = () => {
@@ -1083,6 +1248,13 @@ window.addEventListener("keydown", (event) => {
       event.preventDefault();
       verification.cancel();
     } else if (references.cancelPicking()) event.preventDefault();
+    else if (pickingCalibration) {
+      event.preventDefault();
+      cancelPointer();
+      pickingCalibration = false;
+      updateMeasurementControls();
+      message("Seleção da cota cancelada.");
+    }
     else if (placement) cancelPlacement();
     else if (pointerId !== undefined) {
       event.preventDefault();
@@ -1138,6 +1310,8 @@ function endPointer() {
   const captured = pointerId;
   pointerId = undefined;
   drawing = editingMark = null;
+  showMeasurementPreview(null);
+  updateMeasurementControls();
   if (marksLayer.hasPointerCapture(captured))
     marksLayer.releasePointerCapture(captured);
   if ($("tool").value === "Selecionar") marksLayer.style.cursor = "default";
@@ -1165,6 +1339,8 @@ function beginMarkEdit(e, point) {
     if (mark.textAnchor) {
       message("Marca " + mark.id + " selecionada · Destaque vinculado ao texto.");
     } else {
+      if (mark.measurement)
+        message("Marca " + mark.id + " · " + describeMeasurement(mark.measurement, calibrationFor(mark)) + ".");
       editingMark = { original: mark, preview: mark, start: point, handle };
       capturePointer(e);
     }
@@ -1180,7 +1356,11 @@ function updateMarkEdit(e) {
   const points = Math.hypot(dx * width, dy * height) < 3
     ? original.points
     : adjustedPoints(original.points, [dx, dy], handle, { kind: original.kind, width, height });
-  editingMark.preview = { ...original, points };
+  if (original.measurement && points !== original.points) {
+    const { unit, precision } = original.measurement;
+    const measurement = measureDistance(points, calibrationFor(original), unit, precision);
+    editingMark.preview = measurement ? { ...original, points, measurement } : original;
+  } else editingMark.preview = { ...original, points };
   marksLayer.style.cursor = handle ? "move" : "grabbing";
 }
 function commitMarks(marks, target, fields = {}) {
@@ -1224,9 +1404,13 @@ marksLayer.onpointerdown = (e) => {
     }
     return;
   }
-  const tool = currentTool();
+  const tool = pickingCalibration ? { kind: measurementKind, style: defaultStyle(measurementKind) } : currentTool();
   if (!tool) {
     message("Informe cor, espessura e opacidade válidas.");
+    return;
+  }
+  if (tool.kind === measurementKind && !pickingCalibration && !currentCalibration()) {
+    message("Calibre a folha com uma cota conhecida antes de medir.");
     return;
   }
   const target = $("mark-target").value;
@@ -1234,8 +1418,7 @@ marksLayer.onpointerdown = (e) => {
     target === "free" ? null : target === "selected" ? selected : "new";
   drawing = {
     ...tool,
-    findingId:
-      drawingTarget === "new" ? review.lastFindingId + 1 : drawingTarget,
+    findingId: pickingCalibration ? null : drawingTarget === "new" ? review.lastFindingId + 1 : drawingTarget,
     points: [anchor],
   };
   if (tool.kind === "Chamada") {
@@ -1261,7 +1444,14 @@ function move(e) {
       const besideTip = Math.hypot((anchor[0] - end[0]) * width, (anchor[1] - end[1]) * height) < 3;
       drawing.points.splice(1, 2, ...createCalloutBox(end, width, height, besideTip));
     }
-    else if (drawing.kind !== "Nota") drawing.points[1] = end;
+    else if (drawing.kind !== "Nota") {
+      drawing.points[1] = end;
+      if (drawing.kind === measurementKind && !pickingCalibration) {
+        drawing.measurement = measureDistance(drawing.points, currentCalibration(),
+          $("measurement-unit").value, Number($("measurement-precision").value));
+        showMeasurementPreview(drawing.measurement);
+      }
+    }
   } else return;
   refreshMarks();
 }
@@ -1281,12 +1471,19 @@ marksLayer.onpointerup = (e) => {
   const mark = drawing;
   endPointer();
   if (!edit) {
-    commitMarks([mark], drawingTarget);
+    if (pickingCalibration) openCalibration(mark.points);
+    else if (mark.kind === measurementKind && !mark.measurement) {
+      message("Arraste entre dois pontos distintos da folha para medir.");
+      refreshMarks();
+    } else if (commitMarks([mark], drawingTarget) && mark.measurement) {
+      message(describeMeasurement(mark.measurement, calibrationFor(mark)) + ".");
+    }
     return;
   }
   if (edit.preview.points !== edit.original.points) {
     remember();
     edit.original.points = edit.preview.points;
+    if (edit.preview.measurement) edit.original.measurement = edit.preview.measurement;
     changed();
     list();
     message("Marca " + edit.original.id + " ajustada.");
@@ -1394,6 +1591,8 @@ function applyHistory(action) {
   cancelPointer();
   finishField();
   if (!history[action](review)) return;
+  pickingCalibration = false;
+  updateMeasurementControls();
   changed();
   selectFinding(null);
   refreshMarks();
@@ -1445,7 +1644,7 @@ function exportPdf(format) {
 $("export").onclick = () => exportPdf("annotated");
 $("export-report").onclick = () => exportPdf("report");
 window.addEventListener("beforeunload", (e) => {
-  if (history.dirty || pendingText() || hasUnsentReply()) {
+  if (history.dirty || pendingText() || customFields.pendingValue() || hasUnsentReply()) {
     e.preventDefault();
     e.returnValue = "";
   }

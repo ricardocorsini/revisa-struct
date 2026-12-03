@@ -177,6 +177,23 @@ h2 {
 .toolbar input {
   width: 64px;
 }
+.measurement-options [aria-pressed="true"] {
+  background: #175a69;
+  color: white;
+}
+#measurement-status {
+  color: #524b42;
+  font-size: .84rem;
+}
+#measurement-preview {
+  flex: 0 0 18ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #175a69;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(210px, 275px);
@@ -235,6 +252,70 @@ textarea {
 }
 .finding-search {
   grid-column: 1 / -1;
+}
+.findings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.findings-heading button,
+#custom-field-filters summary {
+  font-size: .85rem;
+}
+#custom-field-filters,
+#custom-field-editor {
+  margin-block: 10px;
+}
+#custom-field-filters summary {
+  color: #524b42;
+  cursor: pointer;
+}
+#custom-field-editor {
+  min-inline-size: 0;
+  border: 1px solid #d6cfc3;
+  border-radius: 6px;
+}
+#custom-field-editor legend {
+  font-size: .85rem;
+  color: #524b42;
+}
+#custom-field-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 8px;
+}
+#custom-field-values label {
+  margin: 0;
+}
+#custom-field-values :is(input, select) {
+  min-inline-size: 0;
+}
+body:not(.compact) .split.has-triage-columns:not(.comparing) {
+  grid-template-columns: minmax(0, 1fr) minmax(275px, min(42vw, 580px));
+}
+.custom-column-scroll {
+  overflow-x: auto;
+  padding: 2px;
+}
+.custom-column-scroll table {
+  border-collapse: collapse;
+  inline-size: 100%;
+  font-size: .88rem;
+}
+.custom-column-scroll :is(th, td) {
+  min-inline-size: 6rem;
+  padding: 6px;
+  border-block-end: 1px solid #ded7ca;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.custom-column-scroll :is(th, td):first-child {
+  min-inline-size: 10rem;
+}
+#list .custom-column-scroll button {
+  margin: 0;
 }
 .finding-results {
   display: flex;
@@ -607,6 +688,7 @@ body.busy main {
   margin-top: 8px;
 }
 #reviewer-dialog,
+#calibration-dialog,
 #group-conflict {
   max-width: min(550px, calc(100% - 32px));
   border: 1px solid #c9c0b1;
@@ -614,7 +696,62 @@ body.busy main {
   background: #fffdf8;
   color: inherit;
 }
+#custom-fields-dialog {
+  width: min(39rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid #c9c0b1;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: inherit;
+}
+#custom-fields-dialog::backdrop {
+  background: #28251f75;
+}
+#custom-field-definitions {
+  list-style: none;
+  padding: 0;
+}
+#custom-field-definitions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #d6cfc3;
+  overflow-wrap: anywhere;
+}
+#custom-field-definitions small {
+  color: #524b42;
+}
+#custom-field-definitions label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: .85rem;
+}
+#custom-field-form {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+#custom-field-form h3,
+#custom-field-error {
+  margin: 0;
+}
+#custom-field-form label {
+  display: grid;
+  gap: 4px;
+}
+#custom-field-error {
+  color: #a72e1b;
+}
+#close-custom-fields {
+  margin-top: 12px;
+}
 #reviewer-dialog::backdrop,
+#calibration-dialog::backdrop,
 #file-help-dialog::backdrop,
 #group-conflict::backdrop {
   background: #28251f75;
@@ -959,10 +1096,12 @@ body.busy main {
   font-size: .85rem;
 }
 
-#export-dialog {
+#export-dialog,
+#calibration-dialog {
   width: min(530px, calc(100% - 36px));
 }
-#export-dialog label {
+#export-dialog label,
+#calibration-dialog label {
   display: grid;
   gap: 4px;
   margin: 8px 0;

@@ -41,6 +41,16 @@ export function linkMark(review, markId, targetId) {
       if (key === "reply") delete merged.replyAttribution;
     }
   }
+  for (const { id, label } of review.customFields ?? []) {
+    const fromValue = source.fieldValues?.[id];
+    const toValue = target.fieldValues?.[id];
+    if (!fromValue || fromValue === toValue) continue;
+    if (toValue) {
+      conflicts.push(label);
+      const note = "Campo anterior de " + ref(source.id) + " · " + label + " — " + fromValue;
+      merged.comment = [merged.comment, note].filter(Boolean).join("\n\n");
+    } else merged.fieldValues = { ...merged.fieldValues, [id]: fromValue };
+  }
   if (source.author.trim() || source.createdAt) {
     const origin = "Origem de " + ref(source.id) + " · " +
       describeAttribution(source.author, source.createdAt);

@@ -10,9 +10,11 @@ Siga os [roteiros de revisão de uma prancha e de uma memória de cálculo](docs
 
 Abra um PDF, selecione uma ferramenta e marque a página. Registre comentários e respostas sucessivas no painel de apontamentos. Use **Verificar** para marcar o atendimento e **Reabrir** para retomar a pendência. Salve em `.revisa` para transportar o PDF original e continuar editando. Use **Exportar PDF comentado** para compartilhar as pranchas com marcações e o relatório de apontamentos anexo. **Exportar relatório avulso** gera somente o relatório, com os apontamentos e seus recortes. O PDF de origem é preservado.
 
-Ao reabrir um documento com alterações recuperáveis, escolha restaurar ou descartar o rascunho. Os checkpoints ficam no navegador ou no aplicativo, sem duplicar o PDF de origem. O texto que você está digitando no comentário e na chamada pode ser recuperado até o último checkpoint. Use **Adicionar resposta** para registrar a resposta e **Salvar revisão** para guardar uma cópia que possa ser reaberta e compartilhada.
+Ao reabrir um documento com alterações recuperáveis, escolha restaurar ou descartar o rascunho. Os checkpoints ficam no navegador ou no aplicativo, sem duplicar o PDF de origem. O texto em edição no comentário, na chamada e nos campos válidos de triagem pode ser recuperado até o último checkpoint. Use **Adicionar resposta** para registrar a resposta e **Salvar revisão** para guardar uma cópia que possa ser reaberta e compartilhada.
 
 Antes de exportar, escolha a devolutiva integral ou filtre por situação, páginas físicas ou apontamentos. A prévia informa quantos itens vão sair e permite incluir marcas livres. O PDF comentado filtrado inclui as folhas dos itens selecionados com seus rótulos de origem. O relatório avulso reúne os textos e recortes dos itens selecionados.
+
+Em **Apontamentos → Configurar campos**, use **Usar exemplo de triagem** para criar as colunas Disciplina, Prioridade, Responsável e Prazo. Você também pode criar campos de texto, seleção de opções ou data. Preencha os valores no editor do apontamento e use **Filtrar pelos campos** ou **Ordenar por** na triagem. Mova, renomeie ou oculte uma coluna enquanto mantém os valores. Ao excluir um campo preenchido, o aplicativo informa quantos apontamentos perderão aquele valor.
 
 Use **Revisor** na barra superior para informar seu nome neste navegador ou nesta instalação. O nome vale apenas para marcas, apontamentos e intervenções feitos dali em diante. Assim, quem responder a uma revisão recebe crédito pela resposta, sem substituir o autor original do apontamento. O painel e o relatório mostram as respostas e mudanças de situação com seus autores e datas em UTC. Ao adicionar uma resposta a um apontamento aberto, a situação passa a **Respondido**. Nome e data que não foram registrados aparecem como desconhecidos, inclusive em arquivos antigos.
 
@@ -78,7 +80,13 @@ Revisões com os novos metadados de autoria usam `REVISA05`. O campo `createdAt`
 
 Revisões com decisões acompanhadas de evidência externa ou conversas reunidas ao agrupar apontamentos usam `REVISA06`. A entrada de situação guarda `evidence` com o nome registrado do PDF comparado, seu SHA-256, o número físico da página e a região em frações da folha exibida. Quando a evidência abrange a página inteira, a região é `null`. Para reabrir a evidência, carregue o mesmo conteúdo do PDF comparado, mesmo que o arquivo tenha sido renomeado ou movido. Em um grupo reunido, `replyHistory` separa as mensagens e registra a referência de origem das respostas transferidas, sem inventar autoria ou data em arquivos legados. Use uma versão que suporte `REVISA06` para abrir esses arquivos.
 
+Revisões que usam campos personalizados gravam em `REVISA07`. Cada definição em `customFields` tem um ID estável, um tipo e uma posição na lista. Os valores de cada apontamento ficam em `fieldValues`, associados a esses IDs. O contador `lastCustomFieldId` reserva a numeração utilizada.
+
 Para comentar texto, selecione o trecho no modo **Ler** e clique em **Comentar seleção de texto**. Em páginas digitalizadas, a ferramenta **Destaque** continua disponível para marcar uma região.
+
+Na ferramenta **Distância**, clique em **Calibrar folha** e arraste entre os extremos de uma cota conhecida. Informe a distância real, a unidade e, se desejar, a referência usada. Escolha a unidade e as casas decimais da medição e arraste o segmento na folha. A medição pode ser livre ou vinculada a um apontamento. Para ajustar o segmento, mova suas alças no modo **Selecionar**.
+
+Cada medição guarda a calibração usada na criação. Ao recalibrar, a nova escala vale para as próximas medições da folha. A devolutiva registra o valor, a unidade, a precisão e a origem da escala. Para reutilizar a aparência, guarde um estilo na biblioteca. Revisões com calibrações usam `REVISA07`. Versões anteriores sem suporte a `REVISA07` não reabrem esses arquivos. Para compartilhar apenas para leitura nesses casos, exporte um PDF comentado e mantenha o `.revisa` como cópia editável.
 
 ## Desenvolvimento
 

@@ -6,6 +6,8 @@ import { createCanvas } from "@napi-rs/canvas";
 import * as PDFLib from "pdf-lib";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import * as exports from "../src/export.js";
+import { measureDistance, measurementKind, nextCalibration } from "../src/measurement.js";
+import { appendMarks, createReview } from "../src/review.js";
 
 const testPdf = async () => {
   const original = await PDFLib.PDFDocument.create();
@@ -37,6 +39,42 @@ async function inspectPages(t, bytes) {
 
 const contents = (pages) =>
   pages.flatMap(({ items }) => items.map(({ str }) => str)).join(" ");
+
+test("as duas devolutivas identificam escala, unidade, precisão e origem das medições", async (t) => {
+  t.mock.method(globalThis, "fetch", async (path) => {
+    const file = String(path).split("/").at(-1);
+    return new Response(await readFile(new URL("../node_modules/pdfjs-dist/standard_fonts/" + file, import.meta.url)));
+  });
+  globalThis.document = { createElement: () => createCanvas(1, 1) };
+  globalThis.window = { PDFLib, requestAnimationFrame: setImmediate };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+  const pdf = await PDFLib.PDFDocument.create();
+  pdf.addPage([720, 480]).drawText("Prancha de medição", { x: 32, y: 424 });
+  const bytes = await pdf.save();
+  const source = await loadPdf(t, bytes);
+  const review = createReview("Prancha.pdf");
+  const scale = nextCalibration([], {
+    page: 1, points: [[.125, .55], [.625, .55]], size: { width: 720, height: 480 },
+    distance: 12.7, unit: "m", origin: "Cota do eixo A",
+  });
+  review.measurementCalibrations = [scale];
+  for (const [y, target] of [[.25, "new"], [.36, null]]) {
+    const points = [[.25, y], [.5, y]];
+    appendMarks(review, 1, [{
+      kind: measurementKind, points, measurement: measureDistance(points, scale, "cm", 2),
+    }], target);
+  }
+  const expected = /Medição de 635,00 cm · 2 casas decimais · Escala 1:100 · cota de 12,7 m · Cota do eixo A/g;
+  const report = await exports.report(source, review, { includeFree: true });
+  const annotated = await exports.annotated(bytes, source, review, { pages: [1], includeFree: true });
+  for (const output of [report, annotated]) {
+    const pages = await inspectPages(t, await output.arrayBuffer());
+    assert.equal((contents(pages).match(expected) ?? []).length, 2);
+  }
+});
 
 test("relatório conserva texto pesquisável, comentário paginado e recorte nas duas saídas", async (t) => {
   t.mock.method(globalThis, "fetch", async (path) => {

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const directory = new URL("../public/exemplos/", import.meta.url);
-const standardFontDataUrl = fileURLToPath(new URL("../node_modules/pdfjs-dist/standard_fonts/", import.meta.url));
+const standardFontDataUrl = fileURLToPath(new URL("../node_modules/pdfjs-dist/standard_fonts", import.meta.url)) + "/";
 
 async function readExample(t, name, count) {
   const task = getDocument({

@@ -1,4 +1,5 @@
 import { minimumCalloutBox } from "./callout.js";
+import { measurementKind } from "./measurement.js";
 
 export const pointerTolerance = 7;
 export const clamp = (value) => Math.min(1, Math.max(0, value));
@@ -25,6 +26,7 @@ export function selectionHandles({ kind, points, textAnchor }) {
       corners = [[0, 0], [1, 1], [1, 2], [2, 1], [2, 2]];
       break;
     case "Seta":
+    case measurementKind:
       corners = [[0, 0], [last, last]];
       break;
     case "Retângulo":
@@ -100,7 +102,7 @@ export function paintSelection(ctx, mark, width, height, active = true) {
     for (const [left, top, right, bottom] of mark.textAnchor.rects) {
       ctx.rect(left * width, top * height, (right - left) * width, (bottom - top) * height);
     }
-  } else if (mark.kind === "Seta") {
+  } else if (mark.kind === "Seta" || mark.kind === measurementKind) {
     const [x, y] = mark.points[0];
     const [ex, ey] = mark.points.at(-1);
     ctx.moveTo(x * width, y * height);

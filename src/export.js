@@ -4,6 +4,7 @@ import { describeReference } from "./finding-references.js";
 import { describeAttribution } from "./authorship.js";
 import { findingConversation } from "./finding-conversation.js";
 import { reportDetails } from "./report-details.js";
+import { describeMeasurement } from "./measurement.js";
 import { releaseCanvas } from "./render-jobs.js";
 
 function canvas(width, height) {
@@ -80,6 +81,7 @@ function groupMarks(marks, key) {
 async function appendReport(out, source, review, includeFree) {
   const writer = await reportWriter(out, canvas, png);
   const { paragraph } = writer;
+  const calibrationById = new Map((review.measurementCalibrations ?? []).map((item) => [item.id, item]));
   await paragraph("Documento: " + review.name);
   writer.space(12);
   const free = includeFree ? review.marks.filter(({ findingId }) => findingId === null) : [];
@@ -100,6 +102,10 @@ async function appendReport(out, source, review, includeFree) {
   const measurement = canvas(1, 1).getContext("2d");
   async function crop(pageNumber, marks) {
     const next = order[++at];
+    for (const { measurement } of marks) {
+      const calibration = calibrationById.get(measurement?.calibrationId);
+      if (calibration) await paragraph("Página " + pageNumber + " · " + describeMeasurement(measurement, calibration));
+    }
     const unavailable = () => paragraph("Recorte indisponível na página " + pageNumber + ".");
     let page, base;
     try {
